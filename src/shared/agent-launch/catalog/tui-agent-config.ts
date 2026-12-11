@@ -342,7 +342,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
   reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
-  shenlan: { detectCmd: 'shenlan', promptInjectionMode: 'stdin-after-start' }
+  // prettier-ignore
+  shenlan: { detectCmd: 'shenlan', detectCmdAliases: ['shenlan-dev'], promptInjectionMode: 'stdin-after-start' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
