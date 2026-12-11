@@ -26,10 +26,32 @@ const STATEMENT_CACHE_LIMIT = 256
 const AGGREGATE_STAR = /\(\s*\*\s*\)/g
 const PRAGMA_STATEMENT = /^\s*PRAGMA\b/i
 const SCHEMA_CHANGING_SQL = /\b(?:ALTER|CREATE|DROP|REINDEX|VACUUM|ATTACH|DETACH)\b/i
+const DEFAULT_SQLITE_MAX_VARIABLE_NUMBER = 32766
+let sqliteMaxVariableNumber: number | undefined
 
 // Reused wildcard rows can retain stale column names after DDL; PRAGMAs are one-shot settings.
 function isStatementCacheable(sql: string): boolean {
   return !PRAGMA_STATEMENT.test(sql) && !sql.replace(AGGREGATE_STAR, '').includes('*')
+}
+
+function maxSqliteVariableNumber(db: DatabaseSync): number {
+  if (sqliteMaxVariableNumber !== undefined) {
+    return sqliteMaxVariableNumber
+  }
+  const option = db
+    .prepare('PRAGMA compile_options')
+    .all()
+    .map((row) => row.compile_options)
+    .find(
+      (value): value is string =>
+        typeof value === 'string' && value.startsWith('MAX_VARIABLE_NUMBER=')
+    )
+  const configured = option ? Number(option.slice('MAX_VARIABLE_NUMBER='.length)) : Number.NaN
+  sqliteMaxVariableNumber =
+    Number.isSafeInteger(configured) && configured > 0
+      ? configured
+      : DEFAULT_SQLITE_MAX_VARIABLE_NUMBER
+  return sqliteMaxVariableNumber
 }
 
 // Node 18 SSH companions import this module without opening SQLite; load the builtin lazily.
@@ -79,6 +101,7 @@ class SyncDatabase {
   private lastPreparedStmt: SqliteStatement | undefined
   /** Names this database in main-thread stall reports. */
   private readonly label: string
+  private readonly maxVariableNumber: number
 
   constructor(path: SqlitePath, options: SyncDatabaseOptions = {}) {
     this.label = basename(String(path))
@@ -90,6 +113,7 @@ class SyncDatabase {
     const openDb = (readOnly: boolean | undefined): DatabaseSync =>
       new DatabaseSync(path, { readOnly, timeout: options.timeout })
     this.db = openDb(options.readonly)
+    this.maxVariableNumber = maxSqliteVariableNumber(this.db)
     // Bun's read-only handle cannot create a WAL database's missing -shm. A brief writable handle
     // creates it, so this connection stays truly read-only (TEMP tables still work). existsSync:
     // that writable open would create a file unlinked since the read-only open.
@@ -161,7 +185,12 @@ class SyncDatabase {
       this.lastPreparedStmt = cached
       return cached
     }
-    const statement = new NodeSqliteStatement(() => this.db.prepare(sql), this.label, sql)
+    const statement = new NodeSqliteStatement(
+      (preparedSql) => this.db.prepare(preparedSql),
+      this.label,
+      sql,
+      this.maxVariableNumber
+    )
     if (isStatementCacheable(sql)) {
       if (this.statementCache.size >= STATEMENT_CACHE_LIMIT) {
         const oldest = this.statementCache.keys().next().value

@@ -1,6 +1,7 @@
 import type { StatementResultingChanges } from 'node:sqlite'
 import { SqliteIntegerReader } from './sqlite-integer-reader'
 import type { SqliteBindings, SqliteRow, SqliteStatement } from './sqlite-statement'
+import { normalizeNumberedParameters } from './sqlite-numbered-parameters'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 // SQLite retains bound text/blob values until rebinding or statement finalization.
@@ -24,17 +25,28 @@ export class NodeSqliteStatement implements SqliteStatement {
 
   private readonly statement: SqliteStatement
 
+  private readonly preparedSql: string
+
+  private readonly parameterIndexes: number[] | undefined
+
+  private readonly highestParameterIndex: number
+
   constructor(
-    private readonly prepare: () => SqliteStatement,
+    private readonly prepare: (sql: string) => SqliteStatement,
     /** Database and SQL named in main-thread stall reports. */
     private readonly database = '',
-    private readonly sql = ''
+    private readonly sql = '',
+    maximumParameterIndex: number
   ) {
+    const numberedSql = normalizeNumberedParameters(sql, maximumParameterIndex)
+    this.preparedSql = numberedSql.sql
+    this.parameterIndexes = numberedSql.parameterIndexes
+    this.highestParameterIndex = numberedSql.highestParameterIndex
     this.statement = this.prepareStatement()
   }
 
   private prepareStatement(): SqliteStatement {
-    const statement = this.prepare()
+    const statement = this.prepare(this.preparedSql)
     // Native number reads overflow their INT64_MIN guard on some builds and round insert rowids.
     statement.setReadBigInts(true)
     return statement
@@ -44,11 +56,25 @@ export class NodeSqliteStatement implements SqliteStatement {
     return hasLargeBinding(parameters) ? this.prepareStatement() : this.statement
   }
 
+  private bindings(parameters: SqliteBindings): SqliteBindings {
+    const indexes = this.parameterIndexes
+    if (!indexes) {
+      return parameters
+    }
+    if (parameters.length > this.highestParameterIndex) {
+      throw new RangeError(
+        `Received ${parameters.length} SQLite bindings for a statement with ${this.highestParameterIndex} numbered positions`
+      )
+    }
+    return indexes.map((parameterIndex) => parameters[parameterIndex - 1] ?? null)
+  }
+
   all(...parameters: SqliteBindings): SqliteRow[] {
     const call = enterSyncCall(this.database, this.sql)
     let rows: SqliteRow[]
     try {
-      rows = this.execution(parameters).all(...parameters)
+      const bindings = this.bindings(parameters)
+      rows = this.execution(bindings).all(...bindings)
     } finally {
       exitSyncCall(call, this.database, this.sql)
     }
@@ -64,7 +90,8 @@ export class NodeSqliteStatement implements SqliteStatement {
     const call = enterSyncCall(this.database, this.sql)
     let row: SqliteRow | undefined
     try {
-      row = this.execution(parameters).get(...parameters)
+      const bindings = this.bindings(parameters)
+      row = this.execution(bindings).get(...bindings)
     } finally {
       exitSyncCall(call, this.database, this.sql)
     }
@@ -74,7 +101,8 @@ export class NodeSqliteStatement implements SqliteStatement {
   run(...parameters: SqliteBindings): StatementResultingChanges {
     const call = enterSyncCall(this.database, this.sql)
     try {
-      return this.integers.result(this.execution(parameters).run(...parameters))
+      const bindings = this.bindings(parameters)
+      return this.integers.result(this.execution(bindings).run(...bindings))
     } finally {
       exitSyncCall(call, this.database, this.sql)
     }
@@ -83,8 +111,11 @@ export class NodeSqliteStatement implements SqliteStatement {
   *iterate(...parameters: SqliteBindings): IterableIterator<SqliteRow> {
     let rows: IterableIterator<SqliteRow> | undefined
     let finished = false
+    let bindings = parameters
     try {
-      rows = this.execution(parameters).iterate(...parameters)
+      bindings = this.bindings(parameters)
+      rows = this.execution(bindings).iterate(...bindings)
+      bindings.length = 0
       parameters.length = 0
       while (true) {
         // Each step runs SQLite synchronously, so a stall report can name it like get() and all().
@@ -107,6 +138,7 @@ export class NodeSqliteStatement implements SqliteStatement {
         rows?.return?.()
       }
       rows = undefined
+      bindings.length = 0
       parameters.length = 0
     }
   }
