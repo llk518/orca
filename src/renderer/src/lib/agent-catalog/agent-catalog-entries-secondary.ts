@@ -156,7 +156,7 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
     },
     {
       id: 'shenlan',
-      label: 'Shenlan',
+      label: translate('auto.lib.agent.catalog.shenlan_label', 'Shenlan'),
       cmd: 'shenlan',
       searchAliases: ['深蓝'],
       homepageUrl: 'https://github.com/liam61-hub/shenlan'
