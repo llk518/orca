@@ -8,11 +8,15 @@ export const SHENLAN_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'shenlan',
   args: () => ['acp'],
   env: {},
-  dialect: GENERIC_ACP_DIALECT,
+  dialect: { ...GENERIC_ACP_DIALECT, probesModelEfforts: 'on-demand' },
   loginCommand: ['shenlan', '--setup'],
   account: directoryAccountBinding('SHENLAN_CONFIG_DIR', (homePath) => join(homePath, '.shenlan')),
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
-  modelDiscovery: { kind: 'unavailable', reason: 'Shenlan uses its own model configuration.' },
+  configuredModel: async () => undefined,
+  modelDiscovery: { kind: 'session', listingNamesConfiguredModel: true },
+  modelConfigFiles: ({ env, homePath }) => [
+    join(env.SHENLAN_CONFIG_DIR?.trim() || join(homePath, '.shenlan'), 'config.json')
+  ],
   transcriptImport: null,
   sessionHistory: {
     rowAgents: [],

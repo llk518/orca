@@ -140,3 +140,71 @@ const COPILOT_MODEL_SETTINGS = ['model', 'autoTier'] as const
 export function copilotSettingsMayPickModel(text: string): boolean {
   return jsonSettingsMayPickModel(text, COPILOT_MODEL_SETTINGS)
 }
+
+function nonEmptyString(value: unknown): boolean {
+  return typeof value === 'string' && value.trim() !== ''
+}
+
+function hasNonEmptyEntry(table: Record<string, unknown>): boolean {
+  return Object.values(table).some((value) =>
+    typeof value === 'string' ? value.trim() !== '' : value !== undefined && value !== null
+  )
+}
+
+export function shenlanConfigMayPickModel(text: string): boolean {
+  const errors: ParseError[] = []
+  const settings = record(parseJsonc(text, errors, { allowTrailingComma: true }))
+  if (errors.length > 0 || settings === null) {
+    return true
+  }
+  const { model, routing, activeModelConnectionId, modelConnections, modelEfforts, providerKeys } =
+    settings
+  if (model !== undefined) {
+    if (typeof model === 'string') {
+      if (nonEmptyString(model)) {
+        return true
+      }
+    } else {
+      const m = record(model)
+      if (
+        !m ||
+        nonEmptyString(m.model) ||
+        nonEmptyString(m.baseUrl) ||
+        nonEmptyString(m.apiKey) ||
+        nonEmptyString(m.connectionId) ||
+        nonEmptyString(m.reasoningEffort)
+      ) {
+        return true
+      }
+    }
+  }
+  if (routing !== undefined) {
+    const r = record(routing)
+    if (!r || r.policy !== undefined || nonEmptyString(r.lockedModel)) {
+      return true
+    }
+  }
+  if (activeModelConnectionId !== undefined && activeModelConnectionId !== null) {
+    if (typeof activeModelConnectionId !== 'string' || nonEmptyString(activeModelConnectionId)) {
+      return true
+    }
+  }
+  if (modelConnections !== undefined) {
+    if (!Array.isArray(modelConnections) || modelConnections.length > 0) {
+      return true
+    }
+  }
+  if (modelEfforts !== undefined) {
+    const efforts = record(modelEfforts)
+    if (!efforts || Object.keys(efforts).length > 0) {
+      return true
+    }
+  }
+  if (providerKeys !== undefined) {
+    const keys = record(providerKeys)
+    if (!keys || hasNonEmptyEntry(keys)) {
+      return true
+    }
+  }
+  return false
+}

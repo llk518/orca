@@ -8,7 +8,8 @@ import {
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
-  piSettingsMayPickModel
+  piSettingsMayPickModel,
+  shenlanConfigMayPickModel
 } from './agent-project-model-config-keys'
 
 // Project model/effort settings invalidate the account default without resolving a replacement.
@@ -112,7 +113,9 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
       ['.github/copilot/settings.json', '.github/copilot/settings.local.json'],
       copilotSettingsMayPickModel
     )
-  }
+  },
+  // Shenlan merges project `.shenlan/config.json` over `~/.shenlan/config.json`.
+  shenlan: { files: files(['.shenlan/config.json'], shenlanConfigMayPickModel) }
 }
 
 function isMissing(error: unknown): boolean {
