@@ -40,6 +40,7 @@ test('Shenlan launches Terminal and resumable Chat in Orca', async (// oxlint-di
     process.platform === 'win32' || !devLauncher,
     'Set SHENLAN_DEV_LAUNCHER to a built Shenlan development launcher on macOS/Linux'
   )
+  // Two desktop launches cover process restart and chat restoration in one acceptance flow.
   test.setTimeout(180_000)
   const repo = createSeededTestRepo({ publishPath: false })
   const fixture = mkdtempSync(path.join(os.tmpdir(), 'orca-shenlan-acceptance-'))

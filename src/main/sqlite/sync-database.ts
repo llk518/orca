@@ -36,7 +36,28 @@ export type { SqliteStatement } from './sqlite-statement'
 const STATEMENT_CACHE_LIMIT = 256
 const SHRINK_MEMORY_PRAGMA = /^\s*shrink_memory\b/i
 const SCHEMA_CHANGING_SQL = /\b(?:ALTER|CREATE|DROP|REINDEX|VACUUM|ATTACH|DETACH)\b/i
+const DEFAULT_SQLITE_MAX_VARIABLE_NUMBER = 32766
+let sqliteMaxVariableNumber: number | undefined
 
+function maxSqliteVariableNumber(db: DatabaseSync): number {
+  if (sqliteMaxVariableNumber !== undefined) {
+    return sqliteMaxVariableNumber
+  }
+  const option = db
+    .prepare('PRAGMA compile_options')
+    .all()
+    .map((row) => row.compile_options)
+    .find(
+      (value): value is string =>
+        typeof value === 'string' && value.startsWith('MAX_VARIABLE_NUMBER=')
+    )
+  const configured = option ? Number(option.slice('MAX_VARIABLE_NUMBER='.length)) : Number.NaN
+  sqliteMaxVariableNumber =
+    Number.isSafeInteger(configured) && configured > 0
+      ? configured
+      : DEFAULT_SQLITE_MAX_VARIABLE_NUMBER
+  return sqliteMaxVariableNumber
+}
 class SyncDatabase {
   private readonly db: DatabaseSync
   private readonly readOnly: boolean
@@ -49,6 +70,7 @@ class SyncDatabase {
   private activityListener: (() => void) | null = null
   /** Names this database in main-thread stall reports. */
   private readonly label: string
+  private readonly maxVariableNumber: number
   private readonly noteQueryActivity = (): void => {
     if (this.activityTrackingSuppressedDepth === 0) {
       this.lastQueryAt = Date.now()
@@ -83,6 +105,7 @@ class SyncDatabase {
             }
       )
     this.db = openDb(readOnly || options.readonly)
+    this.maxVariableNumber = maxSqliteVariableNumber(this.db)
     if (options.foreignReadOnly) {
       try {
         this.applyPragma('query_only = ON')
@@ -193,11 +216,12 @@ class SyncDatabase {
       return cached
     }
     const statement = new NodeSqliteStatement(
-      () => this.db.prepare(sql),
+      (preparedSql) => this.db.prepare(preparedSql),
       this.label,
       sql,
       this.readBigInts,
-      this.noteQueryActivity
+      this.noteQueryActivity,
+      this.maxVariableNumber
     )
     if (isStatementCacheable(sql)) {
       if (this.statementCache.size >= STATEMENT_CACHE_LIMIT) {
