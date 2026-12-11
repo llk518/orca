@@ -13,7 +13,8 @@ import {
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
-  piSettingsMayPickModel
+  piSettingsMayPickModel,
+  shenlanConfigMayPickModel
 } from './agent-project-model-config-keys'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
@@ -118,7 +119,9 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
       ['.github/copilot/settings.json', '.github/copilot/settings.local.json'],
       copilotSettingsMayPickModel
     )
-  }
+  },
+  // Shenlan merges project `.shenlan/config.json` over `~/.shenlan/config.json`.
+  shenlan: { files: files(['.shenlan/config.json'], shenlanConfigMayPickModel) }
 }
 
 // Parsing blocks the main process, so larger files are never parsed.
