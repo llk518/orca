@@ -11,6 +11,8 @@ import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 // SQLite retains bound text/blob values until rebinding or statement finalization.
 const LARGE_BINDING_BYTES = 64 * 1024
+// Bun's bundled SQLite raises the default host parameter limit used by Node.
+const MAX_NUMBERED_PARAMETER_INDEX = 'bun' in process.versions ? 500_000 : 32_766
 
 function hasLargeBinding(parameters: SqliteBindings): boolean {
   let textUnits = 0
@@ -80,11 +82,10 @@ export class NodeSqliteStatement implements SqliteStatement {
     private readonly database = '',
     private readonly sql = '',
     readBigInts = false,
-    private readonly onActivity?: () => void,
-    maximumParameterIndex = 32766
+    private readonly onActivity?: () => void
   ) {
     this.integers = new SqliteIntegerReader(readBigInts)
-    const numberedSql = normalizeNumberedParameters(sql, maximumParameterIndex)
+    const numberedSql = normalizeNumberedParameters(sql, MAX_NUMBERED_PARAMETER_INDEX)
     this.preparedSql = numberedSql.sql
     this.parameterIndexes = numberedSql.parameterIndexes
     this.highestParameterIndex = numberedSql.highestParameterIndex

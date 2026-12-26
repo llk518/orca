@@ -191,15 +191,18 @@ export function shenlanConfigMayPickModel(text: string): boolean {
       return true
     }
   }
-  if (activeModelConnectionId !== undefined && activeModelConnectionId !== null) {
-    if (typeof activeModelConnectionId !== 'string' || nonEmptyString(activeModelConnectionId)) {
-      return true
-    }
+  if (
+    activeModelConnectionId !== undefined &&
+    activeModelConnectionId !== null &&
+    (typeof activeModelConnectionId !== 'string' || nonEmptyString(activeModelConnectionId))
+  ) {
+    return true
   }
-  if (modelConnections !== undefined) {
-    if (!Array.isArray(modelConnections) || modelConnections.length > 0) {
-      return true
-    }
+  if (
+    modelConnections !== undefined &&
+    (!Array.isArray(modelConnections) || modelConnections.length > 0)
+  ) {
+    return true
   }
   if (modelEfforts !== undefined) {
     const efforts = record(modelEfforts)

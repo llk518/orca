@@ -51,10 +51,12 @@ describe('numbered SQLite bindings', () => {
     }
   })
 
-  it('leaves positions above SQLite’s variable limit for SQLite to reject', () => {
+  it('preserves the runtime’s numbered parameter limit', () => {
     const db = new SyncDatabase(':memory:')
     try {
-      expect(() => db.prepare('SELECT ?1000000000')).toThrow()
+      const lastValidIndex = 'bun' in process.versions ? 500_000 : 32_766
+      expect(db.prepare(`SELECT ?${lastValidIndex} AS value`).get()).toEqual({ value: null })
+      expect(() => db.prepare(`SELECT ?${lastValidIndex + 1}`)).toThrow()
     } finally {
       db.close()
     }
